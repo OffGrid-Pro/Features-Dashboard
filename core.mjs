@@ -89,7 +89,7 @@ export function csv(rows) {
  return '\uFEFF'+[fields,...rows.map(t=>[t.title,t.status,t.owners.map(o=>PEOPLE[o]||o).join(', '),t.priority,t.estimate,t.spent,t.remaining,t.progress,t.forecast,t.cautious,(t.dependencies||[]).join(' '),t.localOverride?'Yes':'No',t.target,t.overrun?'Yes':'No',t.reason,t.url])].map(r=>r.map(safe).join(',')).join('\r\n');
 }
 export function validateReport(value) {
- const fail=()=>{throw new Error('This is not a valid WattSwap report. Export a fresh report from the dashboard.');};
+ const fail=()=>{throw new Error('This is not a valid OGP Hub report. Export a fresh report from the dashboard.');};
  const validDate=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&!Number.isNaN(Date.parse(s));
  if(!value||value.format!=='wattswap-report'||value.version!==1||!value.data||!Array.isArray(value.data.items)||value.data.items.length>10000||!Array.isArray(value.rows)||value.rows.length>10000||!validDate(value.start)||!Number.isFinite(Date.parse(value.capturedAt))||!Number.isFinite(Date.parse(value.data.syncedAt)))fail();
  const settings={...DEFAULTS};const bounds={matt:[0,168],jake:[0,168],hoursPerDay:[.5,24],bufferPercent:[0,200],refreshMinutes:[0,60]};

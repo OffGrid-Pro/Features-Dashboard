@@ -17,7 +17,7 @@ export async function loadProject(token,fetcher=fetch) {
  do {
   const result=await request(query,{cursor});
   const project=result?.organization?.projectV2;
-  if(!project)throw new Error('Project 9 is unavailable. Check that your token can read the WattSwap project.');
+  if(!project)throw new Error('Project 9 is unavailable. Check that your token can read the OGP Hub project.');
   items.push(...project.items.nodes);title=project.title;url=project.url;
   cursor=nextPage(project.items);
  }while(cursor);
