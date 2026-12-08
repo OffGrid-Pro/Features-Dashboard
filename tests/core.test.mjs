@@ -81,6 +81,7 @@ test('subtask fetch errors cannot publish a silently truncated tree',async()=>{
  let calls=0;await assert.rejects(()=>loadProject('test',async()=>({ok:true,json:async()=>++calls===1?{data:{organization:{projectV2:{title:'Project',items:connection([{id:'p',content:issueContent('root',1)}])}}}}:{errors:[{message:'denied'}]}})),/permissions/);
 });
 
+
 import {projectHierarchy} from '../core.mjs';
 test('project sections retain nested relationships and do not mix repositories',()=>{
  const item=(id,repo,parent)=>({id,content:{title:id,url:`https://github.com/OffGrid-Pro/${repo}/issues/${id}`,parent:parent?{url:parent}:undefined}});
