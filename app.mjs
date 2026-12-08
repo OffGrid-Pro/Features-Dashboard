@@ -1,5 +1,5 @@
-import {DEFAULTS,PEOPLE,subtaskProgress,normalize,forecast,csv,weeklyHours,monday,changesSince,number,validateReport} from './core.mjs?v=20261208-live-progress';
-import {loadProject,loadPublicProject} from './github.mjs?v=20261208-live-progress';
+import {DEFAULTS,PEOPLE,projectHierarchy,subtaskProgress,normalize,forecast,csv,weeklyHours,monday,changesSince,number,validateReport} from './core.mjs?v=20261208-project-hierarchy';
+import {loadProject,loadPublicProject} from './github.mjs?v=20261208-project-hierarchy';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -11,55 +11,39 @@ let start=today, data=null,token='',mode='empty',filter='all',rows=[],visible=[]
 const date=d=>d?new Date(d+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'2-digit',timeZone:'Europe/London'}):'Not forecast';
 const hours=n=>n===null?'—':`${Math.round(n*10)/10}h`;
 function notice(message,error=false){$('notice').textContent=message;$('notice').className='notice'+(error?' error':'');}
-function renderBrief(){
- const list=$('workHeadlines');
- list.replaceChildren();
- $('workSection').hidden=!rows.length;
- $('decisionLine').textContent='';
- if(!rows.length){
-  $('projectSummary').textContent=data?'No work items are visible in this project.':busy?'Loading project headlines…':'Project data is unavailable. Try Refresh.';
-  return;
- }
- const content=new Map(data.items.map(item=>[item.id,item.content]));
- const urls=new Set(rows.map(row=>row.url).filter(Boolean));
- const headlines=rows.filter(row=>!urls.has(content.get(row.id)?.parent?.url));
- const open=rows.filter(row=>!row.done);
- const dates=open.map(row=>row.forecast).filter(Boolean).sort();
- if(!open.length)$('projectSummary').textContent='All project work is marked complete.';
- else if(!dates.length)$('projectSummary').textContent='There’s no delivery forecast yet.';
- else if(dates.length<open.length)$('projectSummary').textContent='Only part of the work has a finish date.';
- else $('projectSummary').textContent='The current forecast runs to '+date(dates.at(-1))+'.';
- const progressed=headlines.filter(row=>row.done || content.get(row.id)?.subIssuesSummary?.completed>0);
- let delivery='';
- if(open.length && progressed.length){
-  delivery=$('projectSummary').textContent+' ';
-  $('projectSummary').textContent=`${progressed.length} of ${headlines.length} work areas show completed work.`;
- }
- const flagged=open.filter(row=>row.blocked||row.overrun||row.late);
- const missingOwner=open.filter(row=>!row.owners.length).length;
- const missingEstimate=open.filter(row=>row.estimate===null && row.remaining===null).length;
- const planning=[];
- if(missingOwner)planning.push('assign owners');
- if(missingEstimate)planning.push('estimate the remaining work');
- if(flagged.length)$('decisionLine').textContent='Review '+flagged.map(row=>row.title).join(', ')+'. '+(planning.length?'Then '+planning.join(' and ')+'.':'');
- else if(planning.length)$('decisionLine').textContent='Next planning step: '+planning.join(' and ')+'.';
- else if(dates.length && dates.length<open.length)$('decisionLine').textContent='Review the undated tasks before setting a project finish date.';
- $('decisionLine').textContent=(delivery+$('decisionLine').textContent).trim();
- for(const row of headlines){
-  const summary=content.get(row.id)?.subIssuesSummary;
-  const hasCounts=Number.isInteger(summary?.total)&&summary.total>0&&Number.isInteger(summary.completed)&&summary.completed>=0&&summary.completed<=summary.total;
-  const li=document.createElement('li');
-  const title=document.createElement('strong');
-  title.textContent=row.title;
-  const status=document.createElement('span');
-  status.textContent=hasCounts?`${subtaskProgress(content.get(row.id))}% · ${summary.completed} of ${summary.total} subtasks complete`:row.done?'Complete':/^todo$/i.test(row.status)?'To do':row.status;
-  const owner=document.createElement('span');
-  owner.className='headline-owner';
-  owner.textContent='Assigned to '+(row.owners.map(login=>PEOPLE[login]||login).join(', ')||'Unassigned');
-  li.append(title,status,owner);
-  list.append(li);
- }
+const expandedBranches=new Set();
+function branchHTML(node, scope, matches=null){
+ const children=node.children.map(child=>branchHTML(child,scope,matches)).filter(Boolean);
+ if(matches&&!matches.has(node.row.id)&&!children.length)return '';
+ const row=node.row, summary=node.content?.subIssuesSummary;
+ const progress=subtaskProgress(node.content);
+ const status=progress!==null?`${progress}% · ${summary.completed} of ${summary.total} subtasks complete`:row.done?'Complete':/^todo$/i.test(row.status)?'To do':row.status;
+ const owner=row.owners.length?'Assigned to '+row.owners.map(login=>PEOPLE[login]||login).join(', '):'Unassigned';
+ const key=scope+':'+row.id;
+ const heading=`<span class="branch-title">${esc(row.title)}</span><span class="branch-meta">${esc(status)}<span>${esc(owner)}</span></span>`;
+ const link=/^https:\/\/github\.com\//.test(row.url)?`<a class="issue-link" href="${esc(row.url)}" target="_blank" rel="noopener">Open in GitHub</a>`:'';
+ const planning=`<p class="branch-planning">${esc(row.forecast?'Expected finish: '+date(row.forecast):'No finish date recorded')}</p>`;
+ if(!node.children.length)return `<li class="task-leaf"><div class="branch-heading">${heading}</div>${link}${planning}</li>`;
+ return `<li><details class="task-branch" data-branch="${esc(key)}" ${matches||expandedBranches.has(key)?'open':''}><summary>${heading}<span class="branch-toggle"><span class="when-closed">Show subtasks</span><span class="when-open">Hide subtasks</span></span></summary><div class="branch-body">${link}${planning}<ul class="task-children">${children.join('')}</ul></div></details></li>`;
 }
+function renderHierarchy(target,scope,matches=null){
+ const sections=projectHierarchy(data?.items||[],rows);
+ target.innerHTML=sections.map(section=>{
+  const children=section.children.map(node=>branchHTML(node,scope,matches)).filter(Boolean);
+  if(matches&&!children.length)return '';
+  const empty=!section.repo?'No tasks grouped here yet.':`No ${section.name} tasks are available in this feed. This may mean there are no tasks or the sync needs repository access.`;
+  const key=scope+':section:'+section.id;
+  return `<li class="project-section"><details data-branch="${esc(key)}" ${matches||expandedBranches.has(key)?'open':''}><summary><span class="branch-title">${esc(section.name)}</span><span class="section-count">${section.children.length?section.children.length+' main task'+(section.children.length===1?'':'s'):'No tasks in this feed'}</span><span class="branch-toggle"><span class="when-closed">View section</span><span class="when-open">Close section</span></span></summary>${children.length?`<ul class="task-children">${children.join('')}</ul>`:`<p class="section-empty">${esc(empty)}</p>`}</details></li>`;
+ }).join('');
+ for(const detail of target.querySelectorAll('details[data-branch]'))detail.addEventListener('toggle',()=>{if(detail.open)expandedBranches.add(detail.dataset.branch);else expandedBranches.delete(detail.dataset.branch);});
+}
+function renderBrief(){
+ $('workSection').hidden=false;
+ $('projectSummary').textContent='Fleet management, section by section';
+ $('decisionLine').textContent='Choose a section, then open a task to see its subtasks and progress.';
+ renderHierarchy($('workHeadlines'),'overview');
+}
+
 function render(){
  const tasks=(data?.items||[]).map(i=>normalize(i,settings)).filter(Boolean).map(t=>({...t,...overrides[t.id],localOverride:Boolean(overrides[t.id])}));rows=forecast(tasks,settings,start);
  const complete=rows.filter(t=>t.done).length;const active=rows.filter(t=>!t.done&&/progress|review/i.test(t.status)).length;
@@ -76,17 +60,12 @@ function render(){
  const phaseLabels=groups.map(([,label])=>label.toLowerCase());
  visible=rows.filter(t=>(phase==='all'||phase==='unset'&&!t.labels.some(label=>phaseLabels.includes(label.toLowerCase()))||t.labels.some(label=>label.toLowerCase()===phase.toLowerCase()))&&(t.title+' #'+(t.number??'')).toLowerCase().includes(search)&&(owner==='all'||owner==='unassigned'&&!t.owners.length||t.owners.includes(owner))&&(filter==='all'||filter==='done'&&t.done||filter==='active'&&!t.done&&/progress|review/i.test(t.status)||filter==='attention'&&(t.overrun||t.late)||filter==='planning'&&!t.done&&!t.forecast));
  $('clearFilters').hidden=!(search || phase!=='all' || owner!=='all' || filter!=='all');
- $('taskCount').textContent=rows.length;$('taskRows').innerHTML=visible.map(t=>{
- const link=/^https:\/\/github\.com\//.test(t.url)?`<a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.title)}</a>`:`<b>${esc(t.title)}</b>`;
- const pct=t.progress===null?null:Math.min(100,t.progress);
- const phases=groups.filter(([,label])=>t.labels.some(value=>value.toLowerCase()===label.toLowerCase())).map(([name])=>name);
- const phaseCell=phases.length?phases.map(name=>`<span class="badge">${esc(name)}</span>`).join(' '):'<span class="muted">Not set</span>';
- return `<tr><td>${link}<small>${t.number?'#'+esc(t.number):''}${t.priority?' '+esc(t.priority):''}${t.localOverride?', local adjustment':''}${t.overrun?' <span class="badge warn">Over estimate</span>':''}${t.late?' <span class="badge warn">Past target</span>':''}</small></td><td data-label="Phase">${phaseCell}</td><td data-label="Assigned to">${esc(t.owners.map(o=>PEOPLE[o]||o).join(', ')||'Unassigned')}</td><td data-label="Status"><span class="badge ${t.done?'done':/progress|review/i.test(t.status)?'active':''}">${esc(/^todo$/i.test(t.status)?'To do':t.status)}</span></td><td data-label="Estimate / spent">${hours(t.estimate)} <span class="muted">/ ${hours(t.spent)}</span><small>${t.estimate===null?'Estimate needed':(t.estimate/settings.hoursPerDay).toLocaleString('en-GB')+' days estimated'}</small></td><td data-label="Progress">${pct===null?'<span class="muted">Not recorded</span>':`<div class="task-progress">${pct}%<div class="track"><i style="width:${pct}%"></i></div></div>`}</td><td data-label="Expected finish">${t.done?'Complete':t.forecast?date(t.forecast)+(t.cautious&&t.cautious!==t.forecast?'<small class="planning-note">With buffer: '+date(t.cautious)+'</small>':''):'No date yet'}<small class="${t.forecast?'planning-note':''}">${esc(t.reason|| (t.remaining!==null?'Updated remaining effort':t.spent===null&&!t.done?'Assumes full estimate remains':''))}</small></td></tr>`;
- }).join('');
+ $('taskCount').textContent=rows.length;
+ renderHierarchy($('taskTree'),'tasks',search||phase!=='all'||owner!=='all'||filter!=='all'?new Set(visible.map(t=>t.id)):null);
  $('empty').hidden=Boolean(data && visible.length);
  $('emptyTitle').textContent=data?(rows.length?'No matching tasks':'No visible tasks in this project'):'No tasks loaded';
  $('emptyText').textContent=data?(rows.length?'Try a different search or filter.':'Archived and inaccessible items are excluded.'):'Retry the shared project or explore the dashboard with sample tasks.';
- $('emptyConnect').hidden=$('demo').hidden=Boolean(data);
+ $('emptyConnect').hidden=Boolean(data);$('demo').hidden=true;
  $('shown').textContent=data?`Showing ${visible.length} of ${rows.length} tasks${sample?' (sample data)':''}`:'No tasks loaded';
  $('export').disabled=!visible.length;
  $('sourceLabel').textContent=mode==='public'?'Published project':mode==='live'?'Direct GitHub connection':mode==='demo'?'Sample data':mode==='snapshot'?'Saved report':'Shared GitHub project';
