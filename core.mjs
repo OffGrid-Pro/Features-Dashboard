@@ -103,3 +103,34 @@ export function validateReport(value) {
  const rows=value.rows.map(t=>{if(!t||typeof t.id!=='string'||typeof t.title!=='string'||typeof t.status!=='string'||typeof t.done!=='boolean'||t.forecast!==null&&!validDate(t.forecast))fail();return {id:t.id,title:t.title,status:t.status,done:t.done,forecast:t.forecast,estimate:number(t.estimate),remaining:number(t.remaining)};});
  return {...value,settings,overrides,rows,sample:value.sample===true};
 }
+
+// These sections mirror the repository filters in Fleet management project 9.
+export const PROJECT_SECTIONS = [
+ {id:'cloud',name:'Cloud',repo:'wattswap-cloud-service'},
+ {id:'hub',name:'Hub',repo:null},
+ {id:'app',name:'App',repo:'wattswap-app'},
+ {id:'website',name:'Fleet management Website',repo:null},
+ {id:'experience',name:'Workflow / experience',repo:'wattswap-experience'},
+ {id:'modules',name:'Modules',repo:'wattswap-feature-list'}
+];
+export function projectHierarchy(items, taskRows) {
+ const byId=new Map(taskRows.map(row=>[row.id,row]));
+ const nodes=items.filter(i=>!i.isArchived&&byId.has(i.id)).map(i=>({row:byId.get(i.id),content:i.content,children:[]}));
+ const byUrl=new Map(nodes.filter(n=>n.content?.url).map(n=>[n.content.url,n]));
+ const roots=[];
+ for(const node of nodes){
+  let parent=byUrl.get(node.content?.parent?.url), cursor=parent;const seen=new Set([node]);
+  while(cursor&&!seen.has(cursor)){seen.add(cursor);cursor=byUrl.get(cursor.content?.parent?.url);}
+  if(cursor)parent=null; // Malformed cycles remain visible without recursive loops.
+  if(parent)parent.children.push(node);else roots.push(node);
+ }
+ const sections=PROJECT_SECTIONS.map(section=>({...section,children:[]}));
+ const other={id:'other',name:'Other project items',children:[]};
+ for(const root of roots){
+  const match=/^https:\/\/github\.com\/OffGrid-Pro\/([^/]+)\//i.exec(root.content?.url||'');
+  const section=sections.find(s=>s.repo&&s.repo===match?.[1].toLowerCase());
+  (section||other).children.push(root);
+ }
+ if(other.children.length)sections.push(other);
+ return sections;
+}
