@@ -80,3 +80,22 @@ test('inaccessible project items remain visible as an explicit coverage count',a
 test('subtask fetch errors cannot publish a silently truncated tree',async()=>{
  let calls=0;await assert.rejects(()=>loadProject('test',async()=>({ok:true,json:async()=>++calls===1?{data:{organization:{projectV2:{title:'Project',items:connection([{id:'p',content:issueContent('root',1)}])}}}}:{errors:[{message:'denied'}]}})),/permissions/);
 });
+
+import {projectHierarchy} from '../core.mjs';
+test('project sections retain nested relationships and do not mix repositories',()=>{
+ const item=(id,repo,parent)=>({id,content:{title:id,url:`https://github.com/OffGrid-Pro/${repo}/issues/${id}`,parent:parent?{url:parent}:undefined}});
+ const root=item('1','WattSwap-App'),child=item('2','WattSwap-App',root.content.url),grand=item('3','WattSwap-App',child.content.url),cloud=item('4','Wattswap-cloud-service');
+ const items=[root,child,grand,cloud];const sections=projectHierarchy(items,items.map(i=>({id:i.id})));
+ assert.deepEqual(sections.map(s=>s.name),['Cloud','Hub','App','Fleet management Website','Workflow / experience','Modules']);
+ assert.equal(sections[0].children[0].row.id,'4');assert.equal(sections[2].children.length,1);
+ assert.equal(sections[2].children[0].children[0].children[0].row.id,'3');
+ assert.equal(sections[1].children.length,0);
+});
+test('cross-repository descendants stay with their project parent and cycles do not recurse',()=>{
+ const a={id:'a',content:{url:'https://github.com/OffGrid-Pro/Wattswap-cloud-service/issues/1'}},b={id:'b',content:{url:'https://github.com/OffGrid-Pro/WattSwap-App/issues/1',parent:{url:a.content.url}}};
+ let sections=projectHierarchy([a,b],[{id:'a'},{id:'b'}]);
+ assert.equal(sections[0].children[0].children[0].row.id,'b');assert.equal(sections[2].children.length,0);
+ a.content.parent={url:b.content.url};sections=projectHierarchy([a,b],[{id:'a'},{id:'b'}]);
+ assert.equal(sections[0].children[0].children.length,0);
+ assert.doesNotThrow(()=>JSON.stringify(sections));
+});

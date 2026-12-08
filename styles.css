@@ -208,3 +208,32 @@ aside .theme-picker, .access-card .theme-picker { margin-top: 24px; }
 }
 
 #workHeadlines .headline-owner { flex-basis: 100%; font-size: .9rem; }
+
+/* Project sections keep the GitHub parent/child structure at every depth. */
+.project-brief { max-width: 1100px; }
+#workHeadlines, .project-tree, .task-children { list-style: none; padding: 0; margin: 0; }
+#workHeadlines li { display: block; border: 0; padding: 0; }
+.project-section { margin: 12px 0 !important; border: 1px solid var(--line) !important; border-radius: 8px; background: var(--surface); }
+.project-section > details > summary { padding: 20px; }
+.project-section summary, .branch-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 18px; text-decoration: none; }
+.branch-title { flex: 1 1 230px; font-weight: bold; color: var(--ink) !important; }
+.project-section > details > summary > .branch-title { font-size: 1.25rem; }
+.branch-toggle { font-size: .85rem; color: var(--accent) !important; text-decoration: underline; text-underline-offset: 3px; }
+.branch-meta { font-size: .92rem; color: var(--ink) !important; }
+.branch-meta > span { display: block; color: var(--muted); font-size: .84rem; }
+.section-count { font-size: .9rem; }
+details > summary .when-open, details[open] > summary .when-closed { display: none; }
+details[open] > summary .when-open { display: inline; }
+.project-section .task-children { margin: 0 18px 14px; padding-left: 16px; border-left: 2px solid var(--line); }
+.task-children > li { border-top: 1px solid var(--line) !important; padding: 14px 0 !important; }
+.task-branch > summary { padding: 4px 0; }
+.branch-body { margin-top: 10px; }
+.issue-link { display: inline-block; margin-top: 6px; font-size: .82rem; }
+.branch-planning { display: none; font-size: .84rem; }
+.tasks.expanded .branch-planning { display: block; }
+.section-empty { padding: 0 20px 15px; font-size: .94rem; }
+@media (max-width: 680px) {
+ .project-section > details > summary { padding: 14px; }
+ .project-section .task-children { margin: 0 8px 8px; padding-left: 9px; }
+ .branch-meta { flex-basis: 100%; }
+}
