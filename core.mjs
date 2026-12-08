@@ -69,8 +69,8 @@ export function changesSince(previous,current) {
  const old=new Map(previous.map(t=>[t.id,t])),now=new Map(current.map(t=>[t.id,t]));const changes=[];
  for(const t of current){const before=old.get(t.id);if(!before){changes.push({kind:'Added',title:t.title});continue;}
   if(t.done&&!before.done)changes.push({kind:'Completed',title:t.title});
-  else if(before.status!==t.status)changes.push({kind:'Status changed',title:t.title,detail:before.status+' → '+t.status});
-  if(!t.done&&before.forecast&&t.forecast&&t.forecast>before.forecast)changes.push({kind:'Slipped',title:t.title,detail:before.forecast+' → '+t.forecast});
+  else if(before.status!==t.status)changes.push({kind:'Status changed',title:t.title,detail:before.status+' to '+t.status});
+  if(!t.done&&before.forecast&&t.forecast&&t.forecast>before.forecast)changes.push({kind:'Slipped',title:t.title,detail:before.forecast+' to '+t.forecast});
   if(!t.done&&before.forecast&&!t.forecast)changes.push({kind:'Forecast lost',title:t.title,detail:t.reason});
   if(before.estimate!==t.estimate||before.remaining!==t.remaining)changes.push({kind:'Effort changed',title:t.title});
  }

@@ -1,4 +1,4 @@
-const query=`query($cursor:String){organization(login:"OffGrid-Pro"){projectV2(number:9){title url items(first:50,after:$cursor){pageInfo{hasNextPage endCursor} nodes{id isArchived fieldValues(first:100){nodes{... on ProjectV2ItemFieldNumberValue{number field{... on ProjectV2FieldCommon{name}}} ... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2FieldCommon{name}}} ... on ProjectV2ItemFieldDateValue{date field{... on ProjectV2FieldCommon{name}}} ... on ProjectV2ItemFieldTextValue{text field{... on ProjectV2FieldCommon{name}}}}} content{... on Issue{title number url state assignees(first:100){nodes{login}} labels(first:100){nodes{name}}} ... on PullRequest{title number url state assignees(first:100){nodes{login}} labels(first:100){nodes{name}}} ... on DraftIssue{title assignees(first:100){nodes{login}}}}}}}}}`;
+const query=`query($cursor:String){organization(login:"OffGrid-Pro"){projectV2(number:9){title url items(first:50,after:$cursor){pageInfo{hasNextPage endCursor} nodes{id isArchived fieldValues(first:100){nodes{... on ProjectV2ItemFieldNumberValue{number field{... on ProjectV2FieldCommon{name}}} ... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2FieldCommon{name}}} ... on ProjectV2ItemFieldDateValue{date field{... on ProjectV2FieldCommon{name}}} ... on ProjectV2ItemFieldTextValue{text field{... on ProjectV2FieldCommon{name}}}}} content{... on Issue{parent{url} subIssuesSummary{completed total} title number url state assignees(first:100){nodes{login}} labels(first:100){nodes{name}}} ... on PullRequest{title number url state assignees(first:100){nodes{login}} labels(first:100){nodes{name}}} ... on DraftIssue{title assignees(first:100){nodes{login}}}}}}}}}`;
 export async function loadProject(token,fetcher=fetch) {
  let cursor=null,items=[],title='',url='';
  do {
@@ -16,8 +16,12 @@ export async function loadProject(token,fetcher=fetch) {
 // Only explicitly approved dashboard fields are included in the public snapshot.
 export function publicProject(project) {
  const allowed=new Set(['Status','Priority','Estimate','Time spent','Remaining','Progress','Depends on','Target date','Due date']);
- return {title:project.title,url:project.url,syncedAt:project.syncedAt,items:project.items.filter(i=>!i.isArchived&&i.content).map(i=>({
+ const items=project.items.filter(i=>!i.isArchived&&i.content);
+ const urls=new Set(items.map(i=>i.content.url).filter(Boolean));
+ return {title:project.title,url:project.url,syncedAt:project.syncedAt,items:items.map(i=>({
   id:i.id,content:{title:i.content.title,number:i.content.number,url:i.content.url,state:i.content.state,
+   ...(i.content.parent?.url && urls.has(i.content.parent.url)?{parent:{url:i.content.parent.url}}:{}),
+   ...(i.content.subIssuesSummary?{subIssuesSummary:{completed:i.content.subIssuesSummary.completed,total:i.content.subIssuesSummary.total}}:{}),
    assignees:{nodes:(i.content.assignees?.nodes||[]).map(a=>({login:a.login}))},labels:{nodes:(i.content.labels?.nodes||[]).map(l=>({name:l.name}))}},
   fieldValues:{nodes:(i.fieldValues?.nodes||[]).filter(v=>allowed.has(v.field?.name)).map(v=>({field:{name:v.field.name},...Object.fromEntries(['number','name','date','text'].filter(k=>v[k]!==undefined).map(k=>[k,v[k]]))}))}
  }))};
