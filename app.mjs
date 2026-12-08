@@ -1,5 +1,5 @@
-import {DEFAULTS,PEOPLE,normalize,forecast,csv,weeklyHours,monday,changesSince,number,validateReport} from './core.mjs?v=20261208-clear-controls';
-import {loadProject,loadPublicProject} from './github.mjs';
+import {DEFAULTS,PEOPLE,subtaskProgress,normalize,forecast,csv,weeklyHours,monday,changesSince,number,validateReport} from './core.mjs?v=20261208-live-progress';
+import {loadProject,loadPublicProject} from './github.mjs?v=20261208-live-progress';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -52,8 +52,11 @@ function renderBrief(){
   const title=document.createElement('strong');
   title.textContent=row.title;
   const status=document.createElement('span');
-  status.textContent=hasCounts?`${summary.completed} of ${summary.total} subtasks complete`:row.done?'Complete':/^todo$/i.test(row.status)?'To do':row.status;
-  li.append(title,status);
+  status.textContent=hasCounts?`${subtaskProgress(content.get(row.id))}% · ${summary.completed} of ${summary.total} subtasks complete`:row.done?'Complete':/^todo$/i.test(row.status)?'To do':row.status;
+  const owner=document.createElement('span');
+  owner.className='headline-owner';
+  owner.textContent='Assigned to '+(row.owners.map(login=>PEOPLE[login]||login).join(', ')||'Unassigned');
+  li.append(title,status,owner);
   list.append(li);
  }
 }
@@ -62,12 +65,13 @@ function render(){
  const complete=rows.filter(t=>t.done).length;const active=rows.filter(t=>!t.done&&/progress|review/i.test(t.status)).length;
  $('projectName').textContent=data?.title || (sample?'Sample project':'OffGrid Fleet management');
  renderBrief();
+ $('coverageWarning').hidden=!data?.unavailableItems;
+ $('coverageWarning').textContent=data?.unavailableItems?`${data.unavailableItems} project items are missing because the shared feed cannot read them. A maintainer needs to update its GitHub repository access.`:'';
  const attention=rows.filter(t=>t.overrun||t.late).length;
  $('completed').textContent=data?`${complete} / ${rows.length}`:'—';$('completionNote').textContent=data?`${rows.length?Math.round(complete/rows.length*100):0}% of tasks completed`:'Waiting for project data';$('completionBar').style.width=`${rows.length?complete/rows.length*100:0}%`;
  $('inProgress').textContent=data?active:'—';$('attention').textContent=data?attention:'—';$('capacity').innerHTML=`${weeklyHours('MattySolja',settings,start)+weeklyHours('14ellisj',settings,start)}<span> hrs</span>`;
  $('team').innerHTML=Object.entries(PEOPLE).map(([login,name])=>`<div class="person"><span class="avatar">${name[0]}</span><div><b>${name}</b><small>${data?rows.filter(t=>!t.done&&t.owners.includes(login)).length+' open tasks':'@'+login}</small></div><strong>${weeklyHours(login,settings,start)} <span>hrs / week</span></strong></div>`).join('');
  const groups=[['Prototype','Required for prototype'],['Rollout','Required for rollout'],['Future plans','Future Plans']];
- $('outlook').innerHTML=data?groups.map(([name,label])=>{const group=rows.filter(t=>t.labels.includes(label));const open=group.filter(t=>!t.done);const unknown=open.filter(t=>!t.forecast).length;const last=open.map(t=>t.forecast).filter(Boolean).sort().at(-1);const cautious=open.map(t=>t.cautious).filter(Boolean).sort().at(-1);const done=group.filter(t=>t.done).length;return `<div class="roadmap-row"><div>${name}<small>${done} / ${group.length} completed${unknown?', '+unknown+' excluded from forecast':''}</small></div><div class="track"><i style="width:${group.length?done/group.length*100:0}%"></i></div><b>${!group.length?'No tasks':!open.length?'Complete':!last?'No planned tasks':date(last)+' to '+date(cautious)}</b></div>`;}).join(''):'<div class="empty-small">Load project data to see roadmap dates.</div>';
  const search=$('search').value.trim().toLowerCase();const owner=$('owner').value;const phase=$('phase').value;
  const phaseLabels=groups.map(([,label])=>label.toLowerCase());
  visible=rows.filter(t=>(phase==='all'||phase==='unset'&&!t.labels.some(label=>phaseLabels.includes(label.toLowerCase()))||t.labels.some(label=>label.toLowerCase()===phase.toLowerCase()))&&(t.title+' #'+(t.number??'')).toLowerCase().includes(search)&&(owner==='all'||owner==='unassigned'&&!t.owners.length||t.owners.includes(owner))&&(filter==='all'||filter==='done'&&t.done||filter==='active'&&!t.done&&/progress|review/i.test(t.status)||filter==='attention'&&(t.overrun||t.late)||filter==='planning'&&!t.done&&!t.forecast));
@@ -167,7 +171,7 @@ function updateNavigation(){
  const detailed=current==='#tasks'||current==='#roadmap';
  $('detailView').hidden=!detailed;
  document.querySelector('.project-brief').hidden=detailed;
- if(detailed && !document.body.classList.contains('locked'))document.querySelector(current).scrollIntoView();
+ if(detailed && !document.body.classList.contains('locked'))$('tasks').scrollIntoView();
  for(const link of document.querySelectorAll('nav a[href^="#"]')){
   if(link.hash===current)link.setAttribute('aria-current','location');
   else link.removeAttribute('aria-current');

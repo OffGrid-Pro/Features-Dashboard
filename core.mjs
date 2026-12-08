@@ -1,12 +1,18 @@
 export const DEFAULTS = {matt:24,jake:24,hoursPerDay:8,estimateField:'Estimate',spentField:'Time spent',remainingField:'Remaining',progressField:'Progress',spentUnit:'hours',bufferPercent:25,refreshMinutes:5,dependencyField:'Depends on'};
 export const PEOPLE = {MattySolja:'Matt','14ellisj':'Jake'};
 export function number(value) { if (value === null || value === undefined || value === '') return null; const n=Number(value); return Number.isFinite(n)&&n>=0?n:null; }
+export function subtaskProgress(content) {
+ const summary=content?.subIssuesSummary;
+ if(!Number.isInteger(summary?.total)||summary.total<=0||!Number.isInteger(summary.completed)||summary.completed<0||summary.completed>summary.total)return null;
+ // Match GitHub's integer percentage (29/35 displays as 82%, not 83%).
+ return Math.floor(summary.completed/summary.total*100);
+}
 export function normalize(item, settings) {
  const c=item.content; if (!c?.title || item.isArchived) return null;
  const f=Object.fromEntries((item.fieldValues?.nodes||[]).filter(v=>v.field).map(v=>[v.field.name,v.number??v.name??v.date??v.text]));
  const estimate=number(f[settings.estimateField]); const spent=number(f[settings.spentField]); const remaining=number(f[settings.remainingField]);
  const done=c.state==='CLOSED'||c.state==='MERGED'||/^(done|complete|completed)$/i.test(f.Status||'');
- return {id:item.id,title:c.title,url:c.url||'',number:c.number||'',status:done?'Done':f.Status||'Todo',done,owners:(c.assignees?.nodes||[]).map(a=>a.login),labels:(c.labels?.nodes||[]).map(l=>l.name),priority:f.Priority||'',estimate:estimate===null?null:estimate*settings.hoursPerDay,spent:spent===null?null:spent*(settings.spentUnit==='days'?settings.hoursPerDay:1),remaining:remaining===null?null:remaining*settings.hoursPerDay,progress:done?100:number(f[settings.progressField]),dependencies:String(f[settings.dependencyField||'Depends on']||'').split(/[\s,;]+/).filter(Boolean),blocked:/blocked|on hold/i.test(f.Status||''),target:f['Target date']||f['Due date']||null};
+ return {id:item.id,title:c.title,url:c.url||'',number:c.number||'',status:done?'Done':f.Status||'Todo',done,owners:(c.assignees?.nodes||[]).map(a=>a.login),labels:(c.labels?.nodes||[]).map(l=>l.name),priority:f.Priority||'',estimate:estimate===null?null:estimate*settings.hoursPerDay,spent:spent===null?null:spent*(settings.spentUnit==='days'?settings.hoursPerDay:1),remaining:remaining===null?null:remaining*settings.hoursPerDay,progress:subtaskProgress(c)??(done?100:number(f[settings.progressField])),dependencies:String(f[settings.dependencyField||'Depends on']||'').split(/[\s,;]+/).filter(Boolean),blocked:/blocked|on hold/i.test(f.Status||''),target:f['Target date']||f['Due date']||null};
 }
 export function workDate(start, days) {
  const date=new Date(`${start}T12:00:00Z`); if(Number.isNaN(date.getTime())||!Number.isFinite(days)||days<0||days>100000) return null;

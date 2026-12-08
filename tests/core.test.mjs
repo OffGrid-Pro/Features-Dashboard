@@ -42,3 +42,41 @@ test('blocked and overrun tasks without remaining effort do not consume capacity
  const rows=forecast([task({blocked:true}),task({spent:25}),task()],DEFAULTS,'2026-10-19');
  assert.equal(rows[0].forecast,null);assert.equal(rows[1].forecast,null);assert.equal(rows[2].forecast,'2026-10-23');
 });
+
+import {subtaskProgress} from '../core.mjs';
+import {publicProject} from '../github.mjs';
+test('headline percentages match GitHub and keep actual assignees',()=>{
+ for(const [completed,expected] of [[27,77],[29,82],[31,88],[26,74]]){
+  const item={id:'app',content:{title:'App',state:'OPEN',subIssuesSummary:{completed,total:35},assignees:{nodes:[{login:'14ellisj'}]}},fieldValues:{nodes:[]}};
+  const row=normalize(item,DEFAULTS);assert.equal(row.progress,expected);assert.deepEqual(row.owners,['14ellisj']);assert.equal(row.done,false);
+ }
+ assert.equal(subtaskProgress({subIssuesSummary:{completed:2,total:0}}),null);
+ assert.equal(subtaskProgress({subIssuesSummary:{completed:4,total:3}}),null);
+ assert.equal(subtaskProgress({subIssuesSummary:{completed:0,total:3}}),0);
+});
+const connection=(nodes,hasNextPage=false,endCursor=null)=>({nodes,pageInfo:{hasNextPage,endCursor}});
+const issueContent=(id,children=0,owner='MattySolja')=>({id,url:'https://github.com/org/repo/issues/'+id,title:'Task '+id,state:'OPEN',subIssuesSummary:{completed:0,total:children},assignees:{nodes:[{login:owner}]}});
+test('loads paginated descendants outside the project, preserving owners and project fields',async()=>{
+ const root=issueContent('root',2),child=issueContent('child',1),grandchild=issueContent('grandchild',0,'14ellisj'),existing=issueContent('existing');
+ let calls=0;
+ const result=await loadProject('test',async(url,options)=>{
+  calls++;const {variables}=JSON.parse(options.body);let data;
+  if(!variables.id)data={organization:{projectV2:{title:'Project',items:connection([{id:'p1',content:root},{id:'p2',content:existing,fieldValues:{nodes:[{field:{name:'Estimate'},number:2}]}}])}}};
+  else if(variables.id==='root'&&!variables.cursor)data={node:{subIssues:connection([{...child,parent:{url:root.url}}],true,'next')}};
+  else if(variables.id==='root')data={node:{subIssues:connection([{...existing,parent:{url:root.url}}])}};
+  else data={node:{subIssues:connection([{...grandchild,parent:{url:child.url}}])}};
+  return {ok:true,json:async()=>({data})};
+ });
+ assert.equal(calls,4);assert.equal(result.items.length,4);
+ assert.equal(result.items.find(i=>i.content.id==='existing').fieldValues.nodes[0].number,2);
+ const snapshot=publicProject(result);
+ assert.equal(snapshot.items.find(i=>i.content.title==='Task child').content.assignees.nodes[0].login,'MattySolja');
+ assert.equal(snapshot.items.find(i=>i.content.title==='Task grandchild').content.parent.url,child.url);
+});
+test('inaccessible project items remain visible as an explicit coverage count',async()=>{
+ const result=await loadProject('test',async()=>({ok:true,json:async()=>({data:{organization:{projectV2:{title:'Project',items:connection([{id:'hidden',content:null},{id:'archived',content:null,isArchived:true}])}}}})}));
+ assert.equal(publicProject(result).unavailableItems,1);assert.equal(publicProject(result).items.length,0);
+});
+test('subtask fetch errors cannot publish a silently truncated tree',async()=>{
+ let calls=0;await assert.rejects(()=>loadProject('test',async()=>({ok:true,json:async()=>++calls===1?{data:{organization:{projectV2:{title:'Project',items:connection([{id:'p',content:issueContent('root',1)}])}}}}:{errors:[{message:'denied'}]}})),/permissions/);
+});
