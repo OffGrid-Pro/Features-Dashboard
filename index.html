@@ -1,11 +1,11 @@
-<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>WattSwap development dashboard</title><script>
+<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>OGP Hub development dashboard</title><script>
 try {
  const saved=localStorage.getItem('wattswap-theme');
  if(saved==='light'||saved==='dark')document.documentElement.dataset.theme=saved;
 } catch {}
-</script><link rel="stylesheet" href="styles.css?v=20261208-project-hierarchy"></head><body class="locked">
-<section id="accessGate" aria-label="Dashboard access"><form id="accessForm" class="access-card"><div class="brand">WattSwap</div><h1>Project updates</h1><p>Enter the shared password to see the team’s tasks and progress.</p><label for="accessPassword">Password</label><input id="accessPassword" type="password" autocomplete="off" required autofocus aria-describedby="accessError"><p id="accessError" role="alert"></p><button class="primary" id="accessSubmit">Open dashboard</button><noscript><p>Enable JavaScript to open the dashboard.</p></noscript><div class="theme-picker"><label for="accessTheme">Theme</label><select id="accessTheme" data-theme-picker><option value="system">Use device setting</option><option value="light">Light</option><option value="dark">Dark</option></select></div></form></section>
-<aside><a class="brand" href="#overview">WattSwap</a>
+</script><link rel="stylesheet" href="styles.css?v=20261208-ogp-hub"></head><body class="locked">
+<section id="accessGate" aria-label="Dashboard access"><form id="accessForm" class="access-card"><div class="brand">OGP Hub</div><h1>Project updates</h1><p>Enter the shared password to see the team’s tasks and progress.</p><label for="accessPassword">Password</label><input id="accessPassword" type="password" autocomplete="off" required autofocus aria-describedby="accessError"><p id="accessError" role="alert"></p><button class="primary" id="accessSubmit">Open dashboard</button><noscript><p>Enable JavaScript to open the dashboard.</p></noscript><div class="theme-picker"><label for="accessTheme">Theme</label><select id="accessTheme" data-theme-picker><option value="system">Use device setting</option><option value="light">Light</option><option value="dark">Dark</option></select></div></form></section>
+<aside><a class="brand" href="#overview">OGP Hub</a>
 <nav aria-label="Dashboard sections"><a class="nav" href="#overview">Project sections</a><a class="nav" href="#tasks">Find a task</a><a class="nav" href="https://github.com/orgs/OffGrid-Pro/projects/9/views/1" target="_blank" rel="noopener">GitHub project</a></nav><div class="theme-picker"><label for="dashboardTheme">Theme</label><select id="dashboardTheme" data-theme-picker><option value="system">Use device setting</option><option value="light">Light</option><option value="dark">Dark</option></select></div></aside>
 <main id="overview">
 <section class="heading"><div><h1 id="projectName">OffGrid Fleet management</h1></div><details class="tools"><summary>Reports and settings</summary><div class="actions"><button id="settingsButton">Planning settings</button><button id="reportExport" disabled>Save report</button><button id="reportImport">Open report</button><input id="reportFile" type="file" accept=".json,application/json" hidden><button id="export" disabled>Export CSV</button><button id="connectButton">Advanced connection</button></div></details></section>
@@ -54,7 +54,7 @@ form.addEventListener('submit',async event=>{
  event.preventDefault();
  if(input.value!==password){error.textContent='Incorrect password. Please try again.';input.select();return;}
  const button=document.getElementById('accessSubmit');button.disabled=true;error.textContent='';
- try{await import('./app.mjs?v=20261208-project-hierarchy');document.body.classList.remove('locked');document.getElementById('accessGate').hidden=true;input.value='';const heading=document.querySelector('main h1');heading.tabIndex=-1;heading.focus();}
+ try{await import('./app.mjs?v=20261208-ogp-hub');document.body.classList.remove('locked');document.getElementById('accessGate').hidden=true;input.value='';const heading=document.querySelector('main h1');heading.tabIndex=-1;heading.focus();}
  catch{error.textContent='Unable to load the dashboard. Please reload and try again.';button.disabled=false;}
 });
 input.addEventListener('input',()=>{error.textContent='';});
